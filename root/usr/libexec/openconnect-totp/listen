@@ -3,11 +3,18 @@
 case "$1" in ''|*[!A-Za-z0-9_]*) exit 1;; esac
 umask 077
 base=/var/run/openconnect-totp
-mkdir -p "$base" || exit 1
+# netifd's proto_block_restart action keeps a fresh setup manual after this one.
+ubus call network.interface notify_proto "{\"action\":4,\"interface\":\"$1\"}" >/dev/null || exit 1
+[ -f "$base/$1.manual" ] || exit 1
 request=$(mktemp -d "$base/$1.$$.XXXXXX") || exit 1
 cleanup() { rm -rf "$request"; }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
+# Rename consumes exactly one manual start, even with concurrent listeners.
+mv "$base/$1.manual" "$request/start" 2>/dev/null || exit 1
+read -r started < "$request/start" || exit 1
+read -r now rest < /proc/uptime || exit 1
+[ "${now%%.*}" -lt "$((started + 120))" ] || exit 1
 mkfifo -m 600 "$request/code" || exit 1
 code=$(timeout 120 cat "$request/code") || exit 1
 case "$code" in ''|*[!0-9]*) exit 1;; esac

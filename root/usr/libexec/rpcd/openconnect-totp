@@ -49,6 +49,7 @@ payload=$(cat)
 field() { printf '%s' "$payload" | jsonfilter -e "@.$1"; }
 iface=$(field iface)
 valid_name "$iface" && [ "$(get proto)" = openconnect ] || fail interface
+manual="$base/$iface.manual"
 case "$2" in
 connect)
 	# UCI also reads the global CLI delta directory when using a private savedir.
@@ -62,8 +63,14 @@ connect)
 	fi
 	# A previous commit may have succeeded while the reload failed.
 	ubus call network reload >/dev/null || fail reload
-	ubus call "network.interface.$iface" up >/dev/null || fail network;;
-disconnect) ubus call "network.interface.$iface" down >/dev/null || fail network;;
+	mkdir -p "$base" || fail network
+	read -r now rest < /proc/uptime || fail network
+	start=$(mktemp "$base/start.XXXXXX") || fail network
+	printf '%s\n' "${now%%.*}" > "$start" && mv "$start" "$manual" || { rm -f "$start"; fail network; }
+	ubus call "network.interface.$iface" up >/dev/null || { rm -f "$manual"; fail network; };;
+disconnect)
+	rm -f "$manual"
+	ubus call "network.interface.$iface" down >/dev/null || fail network;;
 submit)
 	code=$(field code)
 	case "$code" in ''|*[!0-9]*) fail code;; esac

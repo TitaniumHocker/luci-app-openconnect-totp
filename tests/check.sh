@@ -19,16 +19,6 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 # Redirect only the runtime directory so this check runs without root.
 sed "s|^base=.*|base=$tmp/run|" "$listener" > "$tmp/listen"
-sh "$tmp/listen" work > "$tmp/result" &
-pid=$!
-i=0
-while ! test -p "$(echo "$tmp"/run/work.*/code)"; do
-	i=$((i + 1))
-	[ "$i" -lt 50 ] || exit 1
-	sleep 0.1
-done
-set -- "$tmp"/run/work.*/code
-request=$(basename "$(dirname "$1")")
 # Run the RPC plugin against a configured fixture and the real waiting FIFO.
 mkdir "$tmp/bin"
 cat > "$tmp/bin/uci" <<'STUB'
@@ -52,6 +42,12 @@ print(json.load(sys.stdin)[sys.argv[2][2:]])
 STUB
 cat > "$tmp/bin/ubus" <<'STUB'
 #!/bin/sh
+if [ "$3" = notify_proto ]; then
+	case "$4" in
+		'{"action":4,"interface":"work"}'|'{"action":4,"interface":"other"}') ;;
+		*) exit 1;;
+	esac
+fi
 echo "$2 $3" >> "$TEST_TRACE"
 [ "$3" != "${TEST_FAIL:-}" ]
 STUB
@@ -62,14 +58,6 @@ submit() {
 	printf '{"iface":"work","request":"%s","code":"%s"}' "$1" "$2" |
 		sh "$tmp/rpc" call submit
 }
-[ "$(submit stale 001234)" = '{"error":"expired"}' ]
-[ "$(submit "$request" invalid)" = '{"error":"code"}' ]
-[ "$(submit "$request" 001234)" = '{"ok":true}' ]
-wait "$pid"
-[ "$(cat "$tmp/result")" = 001234 ]
-[ -z "$(ls -A "$tmp/run")" ]
-[ "$(submit "$request" 001234)" = '{"error":"expired"}' ]
-
 export TEST_TRACE="$tmp/trace"
 connect() {
 	printf '{"iface":"work"}' | sh "$tmp/rpc" call connect
@@ -92,4 +80,34 @@ diff "$tmp/expected" "$TEST_TRACE"
 [ "$(connect)" = '{"ok":true}' ]
 tail -2 "$tmp/expected" | diff - "$TEST_TRACE"
 
+# One explicit connect permits exactly one listener for this profile.
+if timeout 2 sh "$tmp/listen" other; then exit 1; else [ "$?" -eq 1 ]; fi
+sh "$tmp/listen" work > "$tmp/result" &
+pid=$!
+i=0
+while ! test -p "$(echo "$tmp"/run/work.*/code)"; do
+	i=$((i + 1))
+	[ "$i" -lt 50 ] || exit 1
+	sleep 0.1
+done
+set -- "$tmp"/run/work.*/code
+request=$(basename "$(dirname "$1")")
+[ "$(submit stale 001234)" = '{"error":"expired"}' ]
+[ "$(submit "$request" invalid)" = '{"error":"code"}' ]
+[ "$(submit "$request" 001234)" = '{"ok":true}' ]
+wait "$pid"
+[ "$(cat "$tmp/result")" = 001234 ]
+[ -z "$(ls -A "$tmp/run")" ]
+[ "$(submit "$request" 001234)" = '{"error":"expired"}' ]
+
+if timeout 2 sh "$tmp/listen" work; then exit 1; else [ "$?" -eq 1 ]; fi
+[ "$(TEST_FAIL=up connect)" = '{"error":"network"}' ]
+[ ! -e "$tmp/run/work.manual" ]
+[ "$(connect)" = '{"ok":true}' ]
+printf '%s\n' -120 > "$tmp/run/work.manual"
+if timeout 2 sh "$tmp/listen" work; then exit 1; else [ "$?" -eq 1 ]; fi
+[ ! -e "$tmp/run/work.manual" ]
+[ "$(connect)" = '{"ok":true}' ]
+[ "$(printf '{"iface":"work"}' | sh "$tmp/rpc" call disconnect)" = '{"ok":true}' ]
+[ ! -e "$tmp/run/work.manual" ]
 tests/install.sh

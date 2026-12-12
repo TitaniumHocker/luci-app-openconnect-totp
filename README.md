@@ -22,6 +22,8 @@ For manual installation, copy the APKs you want from the same release into an em
 2. Open **Network → OpenConnect TOTP** and click **Connect**. The app sets the profile's token handler if needed, replacing any previous handler. When the code dialog opens, enter the current 6–8 digits. The router waits up to two minutes. If you close the dialog, click **Enter code** to reopen it while the request is valid.
 3. **Connected** means netifd reports the interface is up. Use **Disconnect** to end the session. If the gateway rejects the code, check `logread -e openconnect` and start a fresh attempt.
 
+Each click on **Connect** in **OpenConnect TOTP** permits one code request for that profile. After a dropped session or a code timeout, click **Connect** again. Starting the interface at boot or via plain `ifup` does not open a code request.
+
 Use HTTPS for LuCI. The app passes the code over RPC and a private FIFO without writing it to UCI or logging it. The stock OpenConnect handler passes the password stream to its client through a temporary file in RAM. Before uninstalling, restore your previous token handler for each managed interface, or remove its `token_mode` and `token_script` options. Users migrating back to the original script can run its `install <iface>` command.
 
 ## Development
