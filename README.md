@@ -1,6 +1,6 @@
 # OpenConnect TOTP for LuCI
 
-Start a corporate OpenConnect VPN from **Network → OpenConnect TOTP** and enter a one-time code from your authenticator. The app works with existing OpenWrt network interfaces, including multiple VPN profiles. The main package uses English. Russian is available as a separate LuCI language package.
+Start a OpenConnect VPN from **Network → OpenConnect TOTP** and enter a one-time code from your authenticator. The app works with existing OpenWrt network interfaces, including multiple VPN profiles. The main package uses English. Russian is available as a separate LuCI language package.
 
 ## Install on OpenWrt 25.12
 
