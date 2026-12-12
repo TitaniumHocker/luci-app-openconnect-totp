@@ -1,0 +1,27 @@
+#modal_overlay > .oc-totp-dialog {
+	box-sizing: border-box;
+	width: min(24rem, calc(100% - 2rem));
+	min-width: 0;
+	padding-inline: 1rem;
+}
+
+.oc-totp-dialog form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	padding-block-start: .5rem;
+	gap: .5rem;
+}
+
+.oc-totp-dialog input#oc-totp {
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+}
+
+.oc-totp-dialog .right {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: .5rem;
+	margin-top: .75rem;
+}

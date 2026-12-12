@@ -1,0 +1,78 @@
+#!/bin/sh
+umask 077
+listener=/usr/libexec/openconnect-totp/listen
+base=/var/run/openconnect-totp
+
+fail() { printf '{"error":"%s"}\n' "$1"; exit 0; }
+valid_name() { case "$1" in ''|*[!A-Za-z0-9_]*) return 1;; esac; }
+get() { uci -q get "network.$iface.$1"; }
+configured() { [ "$(get token_mode)" = script ] && [ "$(get token_script)" = "$listener $iface" ]; }
+
+# Ignore abandoned directories if netifd killed a listener without running its trap.
+active_request() {
+	for path in "$base/$iface".*.*; do
+		[ -p "$path/code" ] && [ ! -d "$path/submitted" ] || continue
+		tail=${path#"$base/$iface."}
+		pid=${tail%%.*}
+		case "$pid" in ''|*[!0-9]*) continue;; esac
+		kill -0 "$pid" 2>/dev/null && { printf '%s' "${path##*/}"; return; }
+	done
+}
+
+case "$1:$2" in
+list:*)
+	echo '{"interfaces":{},"connect":{"iface":"x"},"submit":{"iface":"x","request":"x","code":"x"},"disconnect":{"iface":"x"}}'
+	exit 0;;
+call:interfaces)
+	printf '{"interfaces":['
+	sep=
+	for iface in $(uci -q show network | sed -n 's/^network\.\([A-Za-z0-9_]*\)=interface$/\1/p'); do
+		[ "$(get proto)" = openconnect ] || continue
+		status=$(ubus call "network.interface.$iface" status 2>/dev/null)
+		state=unknown
+		if [ -n "$status" ]; then
+			state=down
+			[ "$(printf '%s' "$status" | jsonfilter -e '@.proto')" = openconnect ] || state=protocol
+			[ "$(printf '%s' "$status" | jsonfilter -e '@.pending')" = true ] && state=pending
+			[ "$(printf '%s' "$status" | jsonfilter -e '@.up')" = true ] && state=up
+		fi
+		printf '%s{"name":"%s","state":"%s","request":"%s"}' "$sep" "$iface" "$state" "$(active_request)"
+		sep=,
+	done
+	echo ']}'
+	exit 0;;
+call:*) ;;
+*) exit 1;;
+esac
+
+payload=$(cat)
+field() { printf '%s' "$payload" | jsonfilter -e "@.$1"; }
+iface=$(field iface)
+valid_name "$iface" && [ "$(get proto)" = openconnect ] || fail interface
+case "$2" in
+connect)
+	# UCI also reads the global CLI delta directory when using a private savedir.
+	[ -z "$(uci -q changes network)" ] || fail pending
+	if ! configured; then
+		delta=$(mktemp -d) || fail config
+		trap 'rm -rf "$delta"' EXIT
+		uci -t "$delta" set "network.$iface.token_mode=script" &&
+		uci -t "$delta" set "network.$iface.token_script=$listener $iface" &&
+		uci -t "$delta" commit network || fail config
+	fi
+	# A previous commit may have succeeded while the reload failed.
+	ubus call network reload >/dev/null || fail reload
+	ubus call "network.interface.$iface" up >/dev/null || fail network;;
+disconnect) ubus call "network.interface.$iface" down >/dev/null || fail network;;
+submit)
+	code=$(field code)
+	case "$code" in ''|*[!0-9]*) fail code;; esac
+	[ "${#code}" -ge 6 ] && [ "${#code}" -le 8 ] || fail code
+	request=$(field request)
+	[ -n "$request" ] && [ "$request" = "$(active_request)" ] || fail expired
+	dir="$base/$request"
+	mkdir "$dir/submitted" 2>/dev/null || fail expired
+	printf '%s\n' "$code" | timeout 3 tee "$dir/code" >/dev/null 2>&1 || fail expired;;
+*) exit 1;;
+esac
+echo '{"ok":true}'

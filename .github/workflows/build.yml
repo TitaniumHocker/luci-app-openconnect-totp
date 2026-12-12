@@ -1,0 +1,99 @@
+name: Build OpenWrt APK
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: OpenWrt release with x86/64 SDK
+        default: '25.12.4'
+        required: true
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: tests/check.sh
+      - name: Check release tag against package version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/^PKG_VERSION:=//p' Makefile)
+          [[ "$GITHUB_REF_NAME" == "v$version" ]]
+
+  package:
+    needs: checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch SDK and build
+        env:
+          RELEASE: ${{ inputs.release || '25.12.4' }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          cd "$RUNNER_TEMP"
+          url="https://downloads.openwrt.org/releases/$RELEASE/targets/x86/64"
+          curl -fsSLO "$url/sha256sums"
+          entry=$(grep -E ' \*openwrt-sdk-.*Linux-x86_64\.tar\.zst$' sha256sums)
+          archive=${entry#*\*}
+          curl -fsSLO "$url/$archive"
+          echo "$entry" | sha256sum -c
+          tar --zstd -xf "$archive"
+          "$GITHUB_WORKSPACE/scripts/build.sh" "$RUNNER_TEMP/${archive%.tar.zst}"
+      - name: Prepare release files
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS
+          cp ../install.sh .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luci-app-openconnect-totp
+          path: |
+            dist/*.apk
+            dist/SHA256SUMS
+            dist/install.sh
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag' && (github.event_name == 'push' || github.event_name == 'release')
+    concurrency: release-${{ github.ref_name }}
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: luci-app-openconnect-totp
+          path: dist
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS
+          assets=(luci-app-*.apk luci-i18n-*.apk install.sh SHA256SUMS)
+          [[ ${#assets[@]} == 4 ]]
+          for file in "${assets[@]}"; do test -s "$file"; done
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets,isDraft > release.json; then
+            # A partial upload must be repaired as a set so its checksums match.
+            for file in "${assets[@]}"; do
+              if ! jq -e --arg name "$file" '.assets | any(.name == $name and .state == "uploaded")' release.json >/dev/null; then
+                gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+                break
+              fi
+            done
+            if jq -e '.isDraft' release.json >/dev/null; then
+              gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+          fi

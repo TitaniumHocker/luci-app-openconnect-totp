@@ -1,0 +1,7 @@
+{
+	"luci-app-openconnect-totp": {
+		"description": "Manage manual OpenConnect logins",
+		"read": { "ubus": { "openconnect-totp": [ "interfaces" ] } },
+		"write": { "ubus": { "openconnect-totp": [ "connect", "submit", "disconnect" ] } }
+	}
+}

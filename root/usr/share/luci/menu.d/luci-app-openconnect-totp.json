@@ -1,0 +1,8 @@
+{
+	"admin/network/openconnect-totp": {
+		"title": "OpenConnect TOTP",
+		"order": 80,
+		"action": { "type": "view", "path": "openconnect-totp" },
+		"depends": { "acl": [ "luci-app-openconnect-totp" ] }
+	}
+}

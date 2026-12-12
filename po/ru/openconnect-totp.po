@@ -1,0 +1,88 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Apply or discard pending network changes before connecting."
+msgstr "В сети есть несохранённые изменения UCI. Примени или отмени их перед настройкой."
+
+msgid "Cancel"
+msgstr "Отменить"
+
+msgid "Check the manual token settings for this interface."
+msgstr "Проверь настройки ручного ввода для этого интерфейса."
+
+msgid "Close"
+msgstr "Закрыть"
+
+msgid "Code from your authenticator app"
+msgstr "Код из приложения-аутентификатора"
+
+msgid "Connect"
+msgstr "Подключить"
+
+msgid "Connected"
+msgstr "Подключено"
+
+msgid "Connecting…"
+msgstr "Подключение…"
+
+msgid "Create an OpenConnect interface."
+msgstr "Создай интерфейс OpenConnect."
+
+msgid "Disconnect"
+msgstr "Отключить"
+
+msgid "Disconnected"
+msgstr "Отключено"
+
+msgid "Enter 6 to 8 digits."
+msgstr "Введи от 6 до 8 цифр."
+
+msgid "Enter code"
+msgstr "Ввести код"
+
+msgid "Manage manual OpenConnect logins"
+msgstr "Управление подключениями OpenConnect с ручным вводом кода"
+
+msgid "Network → Interfaces"
+msgstr "Сеть → Интерфейсы"
+
+msgid "One-time code · %s"
+msgstr "Одноразовый код · %s"
+
+msgid "OpenConnect TOTP"
+msgstr "OpenConnect TOTP"
+
+msgid "Profile"
+msgstr "Профиль"
+
+msgid "RPC error"
+msgstr "Ошибка RPC"
+
+msgid "Restart the network service to load OpenConnect."
+msgstr "Перезапусти сетевую службу, чтобы загрузить OpenConnect."
+
+msgid "Send code"
+msgstr "Отправить код"
+
+msgid "Status"
+msgstr "Состояние"
+
+msgid "Status unavailable"
+msgstr "Состояние недоступно"
+
+msgid "The interface was removed or its protocol changed."
+msgstr "Интерфейс удалён или сменил протокол."
+
+msgid "The network request failed."
+msgstr "netifd не выполнил запрос."
+
+msgid "The settings were saved, but netifd could not reload them."
+msgstr "Настройки записаны, но netifd не смог перечитать их."
+
+msgid "This code request has expired. Check the connection status."
+msgstr "Запрос кода уже закрыт. Проверь состояние подключения."
+
+msgid "Waiting for code"
+msgstr "Ожидает код"

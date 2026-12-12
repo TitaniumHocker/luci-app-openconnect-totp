@@ -1,0 +1,14 @@
+#!/bin/sh
+# netifd appends stdout to the OpenConnect password stream.
+case "$1" in ''|*[!A-Za-z0-9_]*) exit 1;; esac
+umask 077
+base=/var/run/openconnect-totp
+mkdir -p "$base" || exit 1
+request=$(mktemp -d "$base/$1.$$.XXXXXX") || exit 1
+cleanup() { rm -rf "$request"; }
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+mkfifo -m 600 "$request/code" || exit 1
+code=$(timeout 120 cat "$request/code") || exit 1
+case "$code" in ''|*[!0-9]*) exit 1;; esac
+printf '%s\n' "$code"
